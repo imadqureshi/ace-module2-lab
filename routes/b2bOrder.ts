@@ -13,10 +13,74 @@ import { challenges } from '../data/datacache'
 import * as security from '../lib/insecurity'
 import * as utils from '../lib/utils'
 
+function isSafePayload (payload: string): boolean {
+  if (typeof payload !== 'string') return true
+
+  // 1. Block escape sequences (backslashes) to prevent hex/unicode/octal bypasses
+  if (payload.includes('\\')) {
+    return false
+  }
+
+  // 2. Block bracket property/element access (except for safe array initialization)
+  const cleanStr = payload.replace(/\s+/g, '')
+  if (/[\w\)\}\]'"\/.]\[/.test(cleanStr)) {
+    return false
+  }
+
+  // 3. Block dangerous keywords (case-insensitive)
+  const lower = payload.toLowerCase()
+  const forbiddenKeywords = [
+    'this',
+    'constructor',
+    'prototype',
+    '__proto__',
+    'process',
+    'require',
+    'child_process',
+    'exec',
+    'spawn',
+    'fork',
+    'global',
+    'function',
+    'eval',
+    'import',
+    'symbol',
+    'reflect',
+    'proxy',
+    'object',
+    'string',
+    'mainmodule',
+    'tostring',
+    'valueof',
+    'arguments',
+    'caller',
+    'callee',
+    'module',
+    'define'
+  ]
+
+  for (const word of forbiddenKeywords) {
+    if (lower.includes(word)) {
+      return false
+    }
+  }
+
+  return true
+}
+
 export function b2bOrder () {
   return ({ body }: Request, res: Response, next: NextFunction) => {
     if (utils.isChallengeEnabled(challenges.rceChallenge) || utils.isChallengeEnabled(challenges.rceOccupyChallenge)) {
-      const orderLinesData = body.orderLinesData || ''
+      let orderLinesData = body.orderLinesData || ''
+      if (typeof orderLinesData !== 'string') {
+        orderLinesData = JSON.stringify(orderLinesData)
+      }
+
+      if (!isSafePayload(orderLinesData)) {
+        res.status(400)
+        return next(new Error('Unsafe payload detected'))
+      }
+
       try {
         const sandbox = { safeEval, orderLinesData }
         vm.createContext(sandbox)
