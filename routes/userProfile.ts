@@ -21,6 +21,11 @@ function favicon () {
   return utils.extractFilename(config.get('application.favicon'))
 }
 
+function isSafeExpression (code: string): boolean {
+  const safeRegex = /^([0-9+\-*/%() .]|'[^'\\]*'|"[^"\\]*")+$/
+  return safeRegex.test(code)
+}
+
 export function getUserProfile () {
   return async (req: Request, res: Response, next: NextFunction) => {
     let template: string
@@ -57,6 +62,9 @@ export function getUserProfile () {
       try {
         if (!code) {
           throw new Error('Username is null')
+        }
+        if (!isSafeExpression(code)) {
+          throw new Error('Unsafe expression in username')
         }
         username = eval(code) // eslint-disable-line no-eval
       } catch (err) {
